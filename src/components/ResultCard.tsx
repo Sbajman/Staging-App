@@ -3,22 +3,25 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addCleanupToHouse, discardCleanup } from "@/lib/actions";
+import { addResultToHouse, discardResult, retryStaging, type JobKind } from "@/lib/actions";
 
 type Props = {
+  kind: JobKind;
   id: number;
   status: "processing" | "done" | "failed";
   error: string | null;
-  items: string[];
+  title: string;
+  workingText: string;
   beforeUrl: string;
   afterUrl: string | null;
   downloadUrl: string | null;
   width: number;
   height: number;
   savedHref: string | null;
+  canRetry?: boolean;
 };
 
-export function CleanupResult(p: Props) {
+export function ResultCard(p: Props) {
   const router = useRouter();
   const [split, setSplit] = useState(50);
   const [pending, startTransition] = useTransition();
@@ -28,7 +31,7 @@ export function CleanupResult(p: Props) {
   useEffect(() => {
     if (p.status !== "processing") return;
     const t = setInterval(async () => {
-      const r = await fetch(`/api/cleanups/${p.id}`, { cache: "no-store" }).catch(() => null);
+      const r = await fetch(`/api/jobs/${p.kind}/${p.id}`, { cache: "no-store" }).catch(() => null);
       const j = r?.ok ? await r.json() : null;
       if (j && j.status !== "processing") {
         clearInterval(t);
@@ -36,20 +39,21 @@ export function CleanupResult(p: Props) {
       }
     }, 3000);
     return () => clearInterval(t);
-  }, [p.id, p.status, router]);
+  }, [p.kind, p.id, p.status, router]);
 
-  const what = p.items.join(", ");
+  const discard = () =>
+    startTransition(async () => {
+      const r = await discardResult(p.kind, p.id);
+      if (r.error) setError(r.error);
+    });
+  const retry = () => startTransition(() => retryStaging(p.id));
 
   return (
-    <article className="cleanup-result" aria-label={`Removed: ${what}`}>
+    <article className="cleanup-result" aria-label={p.title}>
       <header>
-        <h3>Removed: {what}</h3>
-        {p.status === "processing" && <p className="hint" role="status">Cloudinary is working on it…</p>}
+        <h3>{p.title}</h3>
+        {p.status === "processing" && <p className="hint" role="status">{p.workingText}</p>}
       </header>
-
-      {p.status === "failed" && (
-        <p className="form-error" role="alert">This cleanup didn&apos;t work: {p.error ?? "unknown error"}. Nothing was saved.</p>
-      )}
 
       {p.status === "processing" && (
         <div className="compare working" style={{ aspectRatio: `${p.width} / ${p.height}` }}>
@@ -58,11 +62,23 @@ export function CleanupResult(p: Props) {
         </div>
       )}
 
+      {p.status === "failed" && (
+        <>
+          <p className="form-error" role="alert">This didn&apos;t work: {p.error ?? "unknown error"}. Nothing was saved.</p>
+          <div className="result-actions">
+            {p.canRetry && (
+              <button type="button" className="button secondary" disabled={pending} onClick={retry}>Try again</button>
+            )}
+            <button type="button" className="link-button" disabled={pending} onClick={discard}>Dismiss</button>
+          </div>
+        </>
+      )}
+
       {p.status === "done" && p.afterUrl && (
         <>
           <div className="compare" style={{ aspectRatio: `${p.width} / ${p.height}` }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.afterUrl} alt={`After removing ${what}`} />
+            <img src={p.afterUrl} alt={`After: ${p.title}`} />
             <div className="before" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.beforeUrl} alt="Before" />
@@ -79,38 +95,19 @@ export function CleanupResult(p: Props) {
             {p.savedHref ? (
               <Link className="button secondary" href={p.savedHref}>Open in house photos</Link>
             ) : (
-              <button
-                type="button"
-                className="button"
-                disabled={pending}
-                onClick={() => startTransition(() => addCleanupToHouse(p.id))}
-              >
-                {pending ? "Adding…" : "Add to house photos"}
+              <button type="button" className="button" disabled={pending} onClick={() => startTransition(() => addResultToHouse(p.kind, p.id))}>
+                {pending ? "Working…" : "Add to house photos"}
               </button>
+            )}
+            {p.canRetry && (
+              <button type="button" className="button secondary" disabled={pending} onClick={retry}>Try another version</button>
             )}
             {p.downloadUrl && <a className="link-button" href={p.downloadUrl}>Download</a>}
             {!p.savedHref && (
-              <button
-                type="button"
-                className="link-button danger"
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    const r = await discardCleanup(p.id);
-                    if (r.error) setError(r.error);
-                  })
-                }
-              >
-                Discard
-              </button>
+              <button type="button" className="link-button danger" disabled={pending} onClick={discard}>Discard</button>
             )}
           </div>
         </>
-      )}
-      {p.status === "failed" && (
-        <button type="button" className="link-button" onClick={() => startTransition(async () => { await discardCleanup(p.id); })}>
-          Dismiss
-        </button>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </article>

@@ -36,6 +36,33 @@ export async function getPhoto(id: number) {
   return db.select().from(photos).where(eq(photos.id, id)).get() ?? null;
 }
 
+export async function listStagings(photoId: number) {
+  await connection();
+  db.update(schema.stagings)
+    .set({ status: "failed", error: "Stopped before it finished. Try again." })
+    .where(
+      and(
+        eq(schema.stagings.photoId, photoId),
+        eq(schema.stagings.status, "processing"),
+        lt(schema.stagings.createdAt, new Date(Date.now() - 6 * 60_000)),
+      ),
+    )
+    .run();
+  return db.select().from(schema.stagings).where(eq(schema.stagings.photoId, photoId)).orderBy(desc(schema.stagings.id)).all();
+}
+
+/** Latest credit balance Cloudinary reported, if any run has reported one. */
+export async function latestCredits() {
+  await connection();
+  const row = db
+    .select({ n: schema.stagings.creditsRemaining, at: schema.stagings.createdAt })
+    .from(schema.stagings)
+    .where(sql`${schema.stagings.creditsRemaining} is not null`)
+    .orderBy(desc(schema.stagings.id))
+    .get();
+  return row ?? null;
+}
+
 export async function listCleanups(photoId: number) {
   await connection();
   // A job still "processing" after 5 minutes was lost (e.g. the dev server restarted).

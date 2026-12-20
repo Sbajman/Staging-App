@@ -184,3 +184,6 @@ a { color: inherit; }
   .cleanup-panel { position: static; }
 }
 @media (prefers-reduced-motion: reduce) { .compare.working::after { animation: none; } }
+.photo-tools { display: grid; gap: 1rem; }
+.photo-tools .cleanup-panel { position: static; }
+.cleanup-panel > .hint { margin: -.6rem 0 0; }

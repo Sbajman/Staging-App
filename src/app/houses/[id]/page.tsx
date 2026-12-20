@@ -123,7 +123,7 @@ async function HouseWorkspace({ params, searchParams }: PageProps<"/houses/[id]"
                     </Link>
                     <div className="caption">
                       <span title={name}>{name}</span>
-                      <Link href={`/houses/${house.id}/photos/${p.id}`}>{p.sourcePhotoId ? "Cleaned up" : "Clean up"}</Link>
+                      <Link href={`/houses/${house.id}/photos/${p.id}`}>Edit photo</Link>
                     </div>
                     <PhotoControls
                       photoId={p.id}

@@ -1,4 +1,4 @@
-import type { PhotoKind, Room } from "@/db/schema";
+import type { PhotoKind, Room, StagingStyle } from "@/db/schema";
 
 export const roomLabels: Record<Room, string> = {
   "living-room": "Living room",
@@ -25,3 +25,13 @@ export function viewLabel(view: View) {
   if (view === "interior") return "Interior, any room";
   return roomLabels[view];
 }
+
+export const styleLabels: Record<StagingStyle, string> = {
+  modern: "Modern",
+  scandinavian: "Scandinavian",
+  "mid-century": "Mid-century",
+  coastal: "Coastal",
+  farmhouse: "Farmhouse",
+  industrial: "Industrial",
+  luxury: "Luxury",
+};

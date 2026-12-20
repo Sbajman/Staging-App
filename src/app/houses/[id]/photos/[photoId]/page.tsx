@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getHouse, getPhoto, listCleanups } from "@/lib/data";
+import { getHouse, getPhoto, latestCredits, listCleanups, listStagings } from "@/lib/data";
 import { cloudinaryReady, imageUrl, originalUrl } from "@/lib/cloudinary";
-import { roomLabels, kindLabels } from "@/lib/labels";
+import { roomLabels, kindLabels, styleLabels } from "@/lib/labels";
 import { CleanupPanel } from "@/components/CleanupPanel";
-import { CleanupResult } from "@/components/CleanupResult";
+import { ResultCard } from "@/components/ResultCard";
+import { StagingPanel } from "@/components/StagingPanel";
 import { PhotoControls } from "@/components/PhotoControls";
 
 type Props = PageProps<"/houses/[id]/photos/[photoId]">;
@@ -34,6 +35,9 @@ async function PhotoWorkspace({ params }: Props) {
   const house = await getHouse(photo.houseId);
   if (!house) notFound();
   const cleanups = await listCleanups(photo.id);
+  const stagings = await listStagings(photo.id);
+  const credits = await latestCredits();
+  const ready = cloudinaryReady();
   const source = photo.sourcePhotoId ? await getPhoto(photo.sourcePhotoId) : null;
   const name = photo.originalName ?? `Photo ${photo.id}`;
   const where = photo.room ? roomLabels[photo.room] : photo.kind ? kindLabels[photo.kind] : "Not sorted";
@@ -73,21 +77,52 @@ async function PhotoWorkspace({ params }: Props) {
         </div>
 
         <aside className="photo-tools">
-          <CleanupPanel photoId={photo.id} exterior={photo.kind === "exterior"} enabled={cloudinaryReady()} />
+          {photo.kind !== "exterior" && (
+            <StagingPanel photoId={photo.id} room={photo.room} enabled={ready} creditsLeft={credits?.n ?? null} />
+          )}
+          <CleanupPanel photoId={photo.id} exterior={photo.kind === "exterior"} enabled={ready} />
         </aside>
       </div>
+
+      {stagings.length > 0 && (
+        <section className="cleanups" aria-labelledby="stagings-title">
+          <h2 id="stagings-title">Staged versions</h2>
+          <div className="cleanup-list">
+            {stagings.map((st) => (
+              <ResultCard
+                key={st.id}
+                kind="staging"
+                id={st.id}
+                status={st.status}
+                error={st.error}
+                title={`${roomLabels[st.room]}, ${styleLabels[st.style]}${st.notes ? ` (${st.notes})` : ""}`}
+                workingText="Staging the room. This takes 20 to 60 seconds…"
+                beforeUrl={imageUrl(photo.publicId, 1400)}
+                afterUrl={st.resultPublicId ? imageUrl(st.resultPublicId, 1400) : null}
+                downloadUrl={st.resultPublicId ? originalUrl(st.resultPublicId) : null}
+                width={st.width ?? photo.width}
+                height={st.height ?? photo.height}
+                savedHref={st.savedPhotoId ? `/houses/${house.id}/photos/${st.savedPhotoId}` : null}
+                canRetry
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {cleanups.length > 0 && (
         <section className="cleanups" aria-labelledby="cleanups-title">
           <h2 id="cleanups-title">Cleaned-up versions</h2>
           <div className="cleanup-list">
             {cleanups.map((c) => (
-              <CleanupResult
+              <ResultCard
                 key={c.id}
+                kind="cleanup"
                 id={c.id}
                 status={c.status}
                 error={c.error}
-                items={c.items}
+                title={`Removed: ${c.items.join(", ")}`}
+                workingText="Cloudinary is working on it…"
                 beforeUrl={imageUrl(photo.publicId, 1400)}
                 afterUrl={c.resultPublicId ? imageUrl(c.resultPublicId, 1400) : null}
                 downloadUrl={c.resultPublicId ? originalUrl(c.resultPublicId) : null}

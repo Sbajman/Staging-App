@@ -60,6 +60,40 @@ export const cleanups = sqliteTable("cleanups", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+export const stagingStyles = [
+  "modern",
+  "scandinavian",
+  "mid-century",
+  "coastal",
+  "farmhouse",
+  "industrial",
+  "luxury",
+] as const;
+export type StagingStyle = (typeof stagingStyles)[number];
+
+export const stagings = sqliteTable("stagings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  photoId: integer("photo_id")
+    .notNull()
+    .references(() => photos.id, { onDelete: "cascade" }),
+  room: text("room", { enum: rooms }).notNull(),
+  style: text("style", { enum: stagingStyles }).notNull(),
+  notes: text("notes"),
+  model: text("model").notNull(),
+  seed: integer("seed").notNull(),
+  status: text("status", { enum: ["processing", "done", "failed"] }).notNull(),
+  error: text("error"),
+  taskId: text("task_id"),
+  resultPublicId: text("result_public_id"),
+  width: integer("width"),
+  height: integer("height"),
+  /** Credits left on the Cloudinary plan after this run, as Cloudinary reported it. */
+  creditsRemaining: integer("credits_remaining"),
+  savedPhotoId: integer("saved_photo_id"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 export type House = typeof houses.$inferSelect;
 export type Photo = typeof photos.$inferSelect;
 export type Cleanup = typeof cleanups.$inferSelect;
+export type Staging = typeof stagings.$inferSelect;

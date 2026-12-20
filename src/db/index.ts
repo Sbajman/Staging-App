@@ -55,6 +55,25 @@ sqlite.exec(`
     created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS cleanups_photo_idx ON cleanups(photo_id);
+  CREATE TABLE IF NOT EXISTS stagings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+    room TEXT NOT NULL,
+    style TEXT NOT NULL,
+    notes TEXT,
+    model TEXT NOT NULL,
+    seed INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    task_id TEXT,
+    result_public_id TEXT,
+    width INTEGER,
+    height INTEGER,
+    credits_remaining INTEGER,
+    saved_photo_id INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS stagings_photo_idx ON stagings(photo_id);
 `);
 
 // Columns added after the first release. Add them to databases created earlier.

@@ -5,9 +5,10 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { photoKinds, rooms, type PhotoKind, type Room } from "@/db/schema";
+import { photoKinds, rooms, stagingStyles, type PhotoKind, type Room, type StagingStyle } from "@/db/schema";
 import { cleanItem, cloudinaryReady, destroyAsset } from "@/lib/cloudinary";
 import { runCleanup } from "@/lib/cleanup";
+import { runStaging, STAGING_MODEL } from "@/lib/staging";
 
 const { houses, photos } = schema;
 
@@ -114,13 +115,47 @@ export async function startCleanup(
   return { startedId: job.id };
 }
 
-/** Adds a cleaned result to the house as its own photo, so it can be staged later. */
-export async function addCleanupToHouse(cleanupId: number) {
-  const job = db.select().from(schema.cleanups).where(eq(schema.cleanups.id, cleanupId)).get();
+// ---------------------------------------------------------------------------
+// Results of AI edits (cleanups and stagings) share these actions.
+// ---------------------------------------------------------------------------
+
+export type JobKind = "cleanup" | "staging";
+
+function jobTable(kind: JobKind) {
+  return kind === "cleanup" ? schema.cleanups : schema.stagings;
+}
+
+function getJob(kind: JobKind, id: number) {
+  const t = jobTable(kind);
+  return db
+    .select({
+      id: t.id,
+      photoId: t.photoId,
+      status: t.status,
+      resultPublicId: t.resultPublicId,
+      width: t.width,
+      height: t.height,
+      savedPhotoId: t.savedPhotoId,
+    })
+    .from(t)
+    .where(eq(t.id, id))
+    .get();
+}
+
+/** Adds a result to the house as its own photo, so it can be edited further or downloaded. */
+export async function addResultToHouse(kind: JobKind, jobId: number) {
+  const job = getJob(kind, jobId);
   if (!job || job.status !== "done" || !job.resultPublicId || job.savedPhotoId) return;
   const source = db.select().from(photos).where(eq(photos.id, job.photoId)).get();
   if (!source) return;
   const base = source.originalName?.replace(/\.[a-z0-9]+$/i, "") ?? `Photo ${source.id}`;
+  let label = "cleaned up";
+  let room = source.room;
+  if (kind === "staging") {
+    const st = db.select().from(schema.stagings).where(eq(schema.stagings.id, jobId)).get();
+    label = st ? `staged, ${st.style}` : "staged";
+    room = st?.room ?? room;
+  }
   const created = db
     .insert(photos)
     .values({
@@ -129,10 +164,10 @@ export async function addCleanupToHouse(cleanupId: number) {
       width: job.width ?? source.width,
       height: job.height ?? source.height,
       format: "jpg",
-      originalName: `${base} (cleaned up)`,
-      kind: source.kind,
-      kindSource: source.kind ? "manual" : null,
-      room: source.room,
+      originalName: `${base} (${label})`,
+      kind: kind === "staging" ? "interior" : source.kind,
+      kindSource: source.kind || kind === "staging" ? "manual" : null,
+      room,
       sourcePhotoId: source.id,
       createdAt: new Date(),
     })
@@ -140,15 +175,16 @@ export async function addCleanupToHouse(cleanupId: number) {
     .returning({ id: photos.id })
     .get();
   if (created) {
-    db.update(schema.cleanups).set({ savedPhotoId: created.id }).where(eq(schema.cleanups.id, cleanupId)).run();
+    const t = jobTable(kind);
+    db.update(t).set({ savedPhotoId: created.id }).where(eq(t.id, jobId)).run();
   }
   revalidatePath(`/houses/${source.houseId}`);
   revalidatePath(`/houses/${source.houseId}/photos/${source.id}`);
 }
 
-/** Throws away a cleanup result that wasn't added to the house. */
-export async function discardCleanup(cleanupId: number): Promise<FormState> {
-  const job = db.select().from(schema.cleanups).where(eq(schema.cleanups.id, cleanupId)).get();
+/** Throws away a result that wasn't added to the house (or clears a failed run). */
+export async function discardResult(kind: JobKind, jobId: number): Promise<FormState> {
+  const job = getJob(kind, jobId);
   if (!job || job.savedPhotoId) return {};
   const source = db.select().from(photos).where(eq(photos.id, job.photoId)).get();
   if (job.resultPublicId) {
@@ -158,7 +194,81 @@ export async function discardCleanup(cleanupId: number): Promise<FormState> {
       return { error: "Couldn't delete it from Cloudinary. Try again." };
     }
   }
-  db.delete(schema.cleanups).where(eq(schema.cleanups.id, cleanupId)).run();
+  const t = jobTable(kind);
+  db.delete(t).where(eq(t.id, jobId)).run();
   if (source) revalidatePath(`/houses/${source.houseId}/photos/${source.id}`);
   return {};
+}
+
+// ---------------------------------------------------------------------------
+// Virtual staging
+// ---------------------------------------------------------------------------
+
+export type StagingFormState = { error?: string; startedId?: number };
+
+export async function startStaging(
+  photoId: number,
+  _prev: StagingFormState,
+  formData: FormData,
+): Promise<StagingFormState> {
+  const photo = db.select().from(photos).where(eq(photos.id, photoId)).get();
+  if (!photo) return { error: "This photo no longer exists." };
+  if (!cloudinaryReady()) return { error: "Connect Cloudinary first: add CLOUDINARY_URL to .env.local." };
+
+  const room = String(formData.get("room") ?? "") as Room;
+  const style = String(formData.get("style") ?? "") as StagingStyle;
+  if (!rooms.includes(room)) return { error: "Pick the room type." };
+  if (!stagingStyles.includes(style)) return { error: "Pick a style." };
+  const notes = String(formData.get("notes") ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, 200);
+
+  const job = db
+    .insert(schema.stagings)
+    .values({
+      photoId,
+      room,
+      style,
+      notes: notes || null,
+      model: STAGING_MODEL,
+      seed: Math.floor(Math.random() * 2_000_000_000),
+      status: "processing",
+      createdAt: new Date(),
+    })
+    .returning({ id: schema.stagings.id })
+    .get();
+
+  // Remember the room on the photo if it wasn't set yet.
+  if (!photo.room) {
+    db.update(photos).set({ room, kind: "interior", kindSource: "manual" }).where(eq(photos.id, photoId)).run();
+  }
+
+  after(() => runStaging(job.id));
+  revalidatePath(`/houses/${photo.houseId}/photos/${photoId}`);
+  return { startedId: job.id };
+}
+
+/** Runs the same room and style again with a new random seed. */
+export async function retryStaging(stagingId: number) {
+  const prev = db.select().from(schema.stagings).where(eq(schema.stagings.id, stagingId)).get();
+  if (!prev) return;
+  const photo = db.select().from(photos).where(eq(photos.id, prev.photoId)).get();
+  if (!photo) return;
+  const job = db
+    .insert(schema.stagings)
+    .values({
+      photoId: prev.photoId,
+      room: prev.room,
+      style: prev.style,
+      notes: prev.notes,
+      model: STAGING_MODEL,
+      seed: Math.floor(Math.random() * 2_000_000_000),
+      status: "processing",
+      createdAt: new Date(),
+    })
+    .returning({ id: schema.stagings.id })
+    .get();
+  after(() => runStaging(job.id));
+  revalidatePath(`/houses/${photo.houseId}/photos/${photo.id}`);
 }
