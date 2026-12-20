@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getHouse, getPhoto, latestCredits, listCleanups, listStagings } from "@/lib/data";
+import { getHouse, getPhoto, latestCredits, listCleanups, listStagings, listTwilights } from "@/lib/data";
 import { cloudinaryReady, imageUrl, originalUrl } from "@/lib/cloudinary";
-import { roomLabels, kindLabels, styleLabels } from "@/lib/labels";
+import { roomLabels, kindLabels, styleLabels, lookLabels } from "@/lib/labels";
 import { CleanupPanel } from "@/components/CleanupPanel";
 import { ResultCard } from "@/components/ResultCard";
 import { StagingPanel } from "@/components/StagingPanel";
+import { TwilightPanel } from "@/components/TwilightPanel";
 import { PhotoControls } from "@/components/PhotoControls";
 
 type Props = PageProps<"/houses/[id]/photos/[photoId]">;
@@ -36,6 +37,7 @@ async function PhotoWorkspace({ params }: Props) {
   if (!house) notFound();
   const cleanups = await listCleanups(photo.id);
   const stagings = await listStagings(photo.id);
+  const twilights = await listTwilights(photo.id);
   const credits = await latestCredits();
   const ready = cloudinaryReady();
   const source = photo.sourcePhotoId ? await getPhoto(photo.sourcePhotoId) : null;
@@ -77,12 +79,46 @@ async function PhotoWorkspace({ params }: Props) {
         </div>
 
         <aside className="photo-tools">
+          {photo.kind === "exterior" && (
+            <TwilightPanel photoId={photo.id} enabled={ready} creditsLeft={credits?.n ?? null} />
+          )}
           {photo.kind !== "exterior" && (
             <StagingPanel photoId={photo.id} room={photo.room} enabled={ready} creditsLeft={credits?.n ?? null} />
           )}
           <CleanupPanel photoId={photo.id} exterior={photo.kind === "exterior"} enabled={ready} />
         </aside>
       </div>
+
+      {twilights.length > 0 && (
+        <section className="cleanups" aria-labelledby="twilights-title">
+          <h2 id="twilights-title">Dusk versions</h2>
+          <div className="cleanup-list">
+            {twilights.map((t) => (
+              <ResultCard
+                key={t.id}
+                kind="twilight"
+                id={t.id}
+                status={t.status}
+                error={t.error}
+                title={[
+                  lookLabels[t.look],
+                  t.windowLights ? "windows lit" : null,
+                  t.landscapeLights ? "outdoor lights on" : null,
+                  t.notes,
+                ].filter(Boolean).join(", ")}
+                workingText="Changing the light. This takes 20 to 60 seconds…"
+                beforeUrl={imageUrl(photo.publicId, 1400)}
+                afterUrl={t.resultPublicId ? imageUrl(t.resultPublicId, 1400) : null}
+                downloadUrl={t.resultPublicId ? originalUrl(t.resultPublicId) : null}
+                width={t.width ?? photo.width}
+                height={t.height ?? photo.height}
+                savedHref={t.savedPhotoId ? `/houses/${house.id}/photos/${t.savedPhotoId}` : null}
+                canRetry
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {stagings.length > 0 && (
         <section className="cleanups" aria-labelledby="stagings-title">

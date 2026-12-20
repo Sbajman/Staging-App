@@ -101,69 +101,90 @@ async function call(path: string, init?: RequestInit): Promise<GenResponse> {
 const firstAsset = (b: GenResponse) => b.data?.assets?.[0] ?? b.data?.result?.assets?.[0];
 const remaining = (b: GenResponse) => b.limits?.addons_quota?.find((q) => typeof q.remaining === "number")?.remaining;
 
-/** Runs one staging job: start the generation, wait for it, record the result. */
+export type Generated = { publicId: string; width: number; height: number; credits: number | null };
+
+/**
+ * Edits a house photo with Cloudinary image generation (image_to_image) and waits for the result.
+ * The output keeps the photo's aspect ratio so before/after views line up.
+ */
+export async function generateFromPhoto(opts: {
+  photo: { id: number; houseId: number; publicId: string; assetId: string | null; width: number; height: number };
+  prompt: string;
+  model: string;
+  seed: number;
+  publicId: string;
+  onTask?: (taskId: string) => void;
+}): Promise<Generated> {
+  const { photo } = opts;
+  const size = outputSize(photo.width, photo.height);
+  const reference = photo.assetId
+    ? { source_type: "managed_asset", asset_id: photo.assetId }
+    : { source_type: "url", url: imageUrl(photo.publicId, 2048) };
+
+  const started = await call("/image_to_image", {
+    method: "POST",
+    body: JSON.stringify({
+      prompt: opts.prompt,
+      reference_images: [reference],
+      model: { id: opts.model },
+      image_size: size,
+      seed: opts.seed,
+      format: "jpeg",
+      async: true,
+      target: { target_type: "managed_asset", public_id: opts.publicId },
+    }),
+  });
+
+  let asset = firstAsset(started);
+  let credits = remaining(started);
+  const taskId = started.data?.task_id;
+  if (taskId) opts.onTask?.(taskId);
+
+  // Async: poll the task until it finishes (usually 20 to 60 seconds).
+  const deadline = Date.now() + 5 * 60_000;
+  while (!asset && taskId && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 4000));
+    const t = await call(`/tasks/${taskId}`);
+    credits = remaining(t) ?? credits;
+    const status = t.data?.status;
+    if (status === "failed" || status === "error") {
+      throw new Error(t.data?.error?.message ?? "Cloudinary couldn't generate this image.");
+    }
+    asset = firstAsset(t);
+  }
+  if (!asset?.storage?.public_id) throw new Error("Cloudinary took too long. Try again.");
+  return {
+    publicId: asset.storage.public_id,
+    width: asset.width ?? size.width,
+    height: asset.height ?? size.height,
+    credits: credits ?? null,
+  };
+}
+
+export function errorText(e: unknown) {
+  return (e instanceof Error ? e.message : String(e)).slice(0, 300);
+}
+
+/** Runs one staging job and records the result. */
 export async function runStaging(stagingId: number) {
   const job = db.select().from(stagings).where(eq(stagings.id, stagingId)).get();
   if (!job || job.status !== "processing") return;
   const photo = db.select().from(photos).where(eq(photos.id, job.photoId)).get();
   if (!photo) return;
-
   try {
-    const size = outputSize(photo.width, photo.height);
-    const reference = photo.assetId
-      ? { source_type: "managed_asset", asset_id: photo.assetId }
-      : { source_type: "url", url: imageUrl(photo.publicId, 2048) };
-
-    const started = await call("/image_to_image", {
-      method: "POST",
-      body: JSON.stringify({
-        prompt: stagingPrompt(job.room, job.style, job.notes),
-        reference_images: [reference],
-        model: { id: job.model },
-        image_size: size,
-        seed: job.seed,
-        format: "jpeg",
-        async: true,
-        target: {
-          target_type: "managed_asset",
-          public_id: `roomlight/houses/${photo.houseId}/staged/${photo.id}-${job.id}`,
-        },
-      }),
+    const r = await generateFromPhoto({
+      photo,
+      prompt: stagingPrompt(job.room, job.style, job.notes),
+      model: job.model,
+      seed: job.seed,
+      publicId: `roomlight/houses/${photo.houseId}/staged/${photo.id}-${job.id}`,
+      onTask: (taskId) => db.update(stagings).set({ taskId }).where(eq(stagings.id, job.id)).run(),
     });
-
-    let asset = firstAsset(started);
-    let credits = remaining(started);
-    const taskId = started.data?.task_id;
-    if (taskId) db.update(stagings).set({ taskId }).where(eq(stagings.id, job.id)).run();
-
-    // Async: poll the task until it finishes (usually 20 to 60 seconds).
-    const deadline = Date.now() + 5 * 60_000;
-    while (!asset && taskId && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 4000));
-      const t = await call(`/tasks/${taskId}`);
-      credits = remaining(t) ?? credits;
-      const status = t.data?.status;
-      if (status === "failed" || status === "error") {
-        throw new Error(t.data?.error?.message ?? "Cloudinary couldn't generate this image.");
-      }
-      asset = firstAsset(t);
-    }
-    if (!asset?.storage?.public_id) throw new Error("Cloudinary took too long. Try again.");
-
     db.update(stagings)
-      .set({
-        status: "done",
-        resultPublicId: asset.storage.public_id,
-        width: asset.width ?? size.width,
-        height: asset.height ?? size.height,
-        creditsRemaining: credits ?? null,
-      })
+      .set({ status: "done", resultPublicId: r.publicId, width: r.width, height: r.height, creditsRemaining: r.credits })
       .where(eq(stagings.id, job.id))
       .run();
   } catch (e) {
-    db.update(stagings)
-      .set({ status: "failed", error: (e instanceof Error ? e.message : String(e)).slice(0, 300) })
-      .where(eq(stagings.id, job.id))
-      .run();
+    db.update(stagings).set({ status: "failed", error: errorText(e) }).where(eq(stagings.id, job.id)).run();
   }
 }

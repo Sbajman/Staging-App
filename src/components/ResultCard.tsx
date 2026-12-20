@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addResultToHouse, discardResult, retryStaging, type JobKind } from "@/lib/actions";
+import { addResultToHouse, discardResult, retryJob, type JobKind } from "@/lib/actions";
 
 type Props = {
   kind: JobKind;
@@ -46,7 +46,7 @@ export function ResultCard(p: Props) {
       const r = await discardResult(p.kind, p.id);
       if (r.error) setError(r.error);
     });
-  const retry = () => startTransition(() => retryStaging(p.id));
+  const retry = () => startTransition(() => (p.kind === "cleanup" ? Promise.resolve() : retryJob(p.kind, p.id)));
 
   return (
     <article className="cleanup-result" aria-label={p.title}>

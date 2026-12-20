@@ -51,15 +51,32 @@ export async function listStagings(photoId: number) {
   return db.select().from(schema.stagings).where(eq(schema.stagings.photoId, photoId)).orderBy(desc(schema.stagings.id)).all();
 }
 
-/** Latest credit balance Cloudinary reported, if any run has reported one. */
+export async function listTwilights(photoId: number) {
+  await connection();
+  db.update(schema.twilights)
+    .set({ status: "failed", error: "Stopped before it finished. Try again." })
+    .where(
+      and(
+        eq(schema.twilights.photoId, photoId),
+        eq(schema.twilights.status, "processing"),
+        lt(schema.twilights.createdAt, new Date(Date.now() - 6 * 60_000)),
+      ),
+    )
+    .run();
+  return db.select().from(schema.twilights).where(eq(schema.twilights.photoId, photoId)).orderBy(desc(schema.twilights.id)).all();
+}
+
+/** Latest image credit balance Cloudinary reported, from staging or dusk runs. */
 export async function latestCredits() {
   await connection();
   const row = db
-    .select({ n: schema.stagings.creditsRemaining, at: schema.stagings.createdAt })
-    .from(schema.stagings)
-    .where(sql`${schema.stagings.creditsRemaining} is not null`)
-    .orderBy(desc(schema.stagings.id))
-    .get();
+    .get<{ n: number } | undefined>(
+      sql`select credits_remaining as n from (
+            select credits_remaining, created_at from stagings where credits_remaining is not null
+            union all
+            select credits_remaining, created_at from twilights where credits_remaining is not null
+          ) order by created_at desc limit 1`,
+    );
   return row ?? null;
 }
 

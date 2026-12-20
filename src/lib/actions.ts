@@ -5,10 +5,11 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { photoKinds, rooms, stagingStyles, type PhotoKind, type Room, type StagingStyle } from "@/db/schema";
+import { photoKinds, rooms, stagingStyles, twilightLooks, type PhotoKind, type Room, type StagingStyle, type TwilightLook } from "@/db/schema";
 import { cleanItem, cloudinaryReady, destroyAsset } from "@/lib/cloudinary";
 import { runCleanup } from "@/lib/cleanup";
 import { runStaging, STAGING_MODEL } from "@/lib/staging";
+import { runTwilight, TWILIGHT_MODEL } from "@/lib/twilight";
 
 const { houses, photos } = schema;
 
@@ -119,10 +120,10 @@ export async function startCleanup(
 // Results of AI edits (cleanups and stagings) share these actions.
 // ---------------------------------------------------------------------------
 
-export type JobKind = "cleanup" | "staging";
+export type JobKind = "cleanup" | "staging" | "twilight";
 
 function jobTable(kind: JobKind) {
-  return kind === "cleanup" ? schema.cleanups : schema.stagings;
+  return kind === "cleanup" ? schema.cleanups : kind === "staging" ? schema.stagings : schema.twilights;
 }
 
 function getJob(kind: JobKind, id: number) {
@@ -156,6 +157,10 @@ export async function addResultToHouse(kind: JobKind, jobId: number) {
     label = st ? `staged, ${st.style}` : "staged";
     room = st?.room ?? room;
   }
+  if (kind === "twilight") {
+    const tw = db.select().from(schema.twilights).where(eq(schema.twilights.id, jobId)).get();
+    label = tw ? tw.look.replace("-", " ") : "dusk";
+  }
   const created = db
     .insert(photos)
     .values({
@@ -165,8 +170,8 @@ export async function addResultToHouse(kind: JobKind, jobId: number) {
       height: job.height ?? source.height,
       format: "jpg",
       originalName: `${base} (${label})`,
-      kind: kind === "staging" ? "interior" : source.kind,
-      kindSource: source.kind || kind === "staging" ? "manual" : null,
+      kind: kind === "staging" ? "interior" : kind === "twilight" ? "exterior" : source.kind,
+      kindSource: source.kind || kind !== "cleanup" ? "manual" : null,
       room,
       sourcePhotoId: source.id,
       createdAt: new Date(),
@@ -249,26 +254,76 @@ export async function startStaging(
   return { startedId: job.id };
 }
 
-/** Runs the same room and style again with a new random seed. */
-export async function retryStaging(stagingId: number) {
-  const prev = db.select().from(schema.stagings).where(eq(schema.stagings.id, stagingId)).get();
-  if (!prev) return;
-  const photo = db.select().from(photos).where(eq(photos.id, prev.photoId)).get();
-  if (!photo) return;
+/** Runs the same staging or dusk settings again with a new random seed. */
+export async function retryJob(kind: "staging" | "twilight", jobId: number) {
+  const seed = Math.floor(Math.random() * 2_000_000_000);
+  let photoId: number | null = null;
+  if (kind === "staging") {
+    const prev = db.select().from(schema.stagings).where(eq(schema.stagings.id, jobId)).get();
+    if (!prev) return;
+    const { id: _id, ...rest } = prev;
+    void _id;
+    const job = db
+      .insert(schema.stagings)
+      .values({ ...rest, seed, model: STAGING_MODEL, status: "processing", error: null, taskId: null, resultPublicId: null, width: null, height: null, creditsRemaining: null, savedPhotoId: null, createdAt: new Date() })
+      .returning({ id: schema.stagings.id })
+      .get();
+    after(() => runStaging(job.id));
+    photoId = prev.photoId;
+  } else {
+    const prev = db.select().from(schema.twilights).where(eq(schema.twilights.id, jobId)).get();
+    if (!prev) return;
+    const { id: _id, ...rest } = prev;
+    void _id;
+    const job = db
+      .insert(schema.twilights)
+      .values({ ...rest, seed, model: TWILIGHT_MODEL, status: "processing", error: null, taskId: null, resultPublicId: null, width: null, height: null, creditsRemaining: null, savedPhotoId: null, createdAt: new Date() })
+      .returning({ id: schema.twilights.id })
+      .get();
+    after(() => runTwilight(job.id));
+    photoId = prev.photoId;
+  }
+  const photo = db.select().from(photos).where(eq(photos.id, photoId)).get();
+  if (photo) revalidatePath(`/houses/${photo.houseId}/photos/${photo.id}`);
+}
+
+// ---------------------------------------------------------------------------
+// Day to dusk
+// ---------------------------------------------------------------------------
+
+export async function startTwilight(
+  photoId: number,
+  _prev: StagingFormState,
+  formData: FormData,
+): Promise<StagingFormState> {
+  const photo = db.select().from(photos).where(eq(photos.id, photoId)).get();
+  if (!photo) return { error: "This photo no longer exists." };
+  if (!cloudinaryReady()) return { error: "Connect Cloudinary first: add CLOUDINARY_URL to .env.local." };
+  const look = String(formData.get("look") ?? "") as TwilightLook;
+  if (!twilightLooks.includes(look)) return { error: "Pick golden hour, dusk or night." };
+  const notes = String(formData.get("notes") ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, 200);
   const job = db
-    .insert(schema.stagings)
+    .insert(schema.twilights)
     .values({
-      photoId: prev.photoId,
-      room: prev.room,
-      style: prev.style,
-      notes: prev.notes,
-      model: STAGING_MODEL,
+      photoId,
+      look,
+      windowLights: formData.get("windows") === "on",
+      landscapeLights: formData.get("landscape") === "on",
+      notes: notes || null,
+      model: TWILIGHT_MODEL,
       seed: Math.floor(Math.random() * 2_000_000_000),
       status: "processing",
       createdAt: new Date(),
     })
-    .returning({ id: schema.stagings.id })
+    .returning({ id: schema.twilights.id })
     .get();
-  after(() => runStaging(job.id));
-  revalidatePath(`/houses/${photo.houseId}/photos/${photo.id}`);
+  if (photo.kind !== "exterior") {
+    db.update(photos).set({ kind: "exterior", kindSource: "manual", room: null }).where(eq(photos.id, photoId)).run();
+  }
+  after(() => runTwilight(job.id));
+  revalidatePath(`/houses/${photo.houseId}/photos/${photoId}`);
+  return { startedId: job.id };
 }

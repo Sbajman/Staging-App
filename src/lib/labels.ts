@@ -1,4 +1,4 @@
-import type { PhotoKind, Room, StagingStyle } from "@/db/schema";
+import type { PhotoKind, Room, StagingStyle, TwilightLook } from "@/db/schema";
 
 export const roomLabels: Record<Room, string> = {
   "living-room": "Living room",
@@ -34,4 +34,10 @@ export const styleLabels: Record<StagingStyle, string> = {
   farmhouse: "Farmhouse",
   industrial: "Industrial",
   luxury: "Luxury",
+};
+
+export const lookLabels: Record<TwilightLook, string> = {
+  "golden-hour": "Golden hour",
+  dusk: "Dusk",
+  night: "Night",
 };

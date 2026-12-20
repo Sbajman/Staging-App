@@ -93,7 +93,33 @@ export const stagings = sqliteTable("stagings", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+export const twilightLooks = ["golden-hour", "dusk", "night"] as const;
+export type TwilightLook = (typeof twilightLooks)[number];
+
+export const twilights = sqliteTable("twilights", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  photoId: integer("photo_id")
+    .notNull()
+    .references(() => photos.id, { onDelete: "cascade" }),
+  look: text("look", { enum: twilightLooks }).notNull(),
+  windowLights: integer("window_lights", { mode: "boolean" }).notNull(),
+  landscapeLights: integer("landscape_lights", { mode: "boolean" }).notNull(),
+  notes: text("notes"),
+  model: text("model").notNull(),
+  seed: integer("seed").notNull(),
+  status: text("status", { enum: ["processing", "done", "failed"] }).notNull(),
+  error: text("error"),
+  taskId: text("task_id"),
+  resultPublicId: text("result_public_id"),
+  width: integer("width"),
+  height: integer("height"),
+  creditsRemaining: integer("credits_remaining"),
+  savedPhotoId: integer("saved_photo_id"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 export type House = typeof houses.$inferSelect;
 export type Photo = typeof photos.$inferSelect;
 export type Cleanup = typeof cleanups.$inferSelect;
 export type Staging = typeof stagings.$inferSelect;
+export type Twilight = typeof twilights.$inferSelect;
