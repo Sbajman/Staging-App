@@ -36,8 +36,30 @@ export const photos = sqliteTable("photos", {
   kind: text("kind", { enum: photoKinds }),
   kindSource: text("kind_source", { enum: ["auto", "manual"] }),
   room: text("room", { enum: rooms }),
+  /** Set when this photo is an edited version (e.g. cleaned up) of another photo. */
+  sourcePhotoId: integer("source_photo_id"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const cleanups = sqliteTable("cleanups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  photoId: integer("photo_id")
+    .notNull()
+    .references(() => photos.id, { onDelete: "cascade" }),
+  /** What the agent asked to remove, e.g. ["TV", "bar stools"]. JSON array. */
+  items: text("items", { mode: "json" }).$type<string[]>().notNull(),
+  removeShadows: integer("remove_shadows", { mode: "boolean" }).notNull(),
+  status: text("status", { enum: ["processing", "done", "failed"] }).notNull(),
+  error: text("error"),
+  /** The cleaned image, stored as its own Cloudinary asset once ready. */
+  resultPublicId: text("result_public_id"),
+  width: integer("width"),
+  height: integer("height"),
+  /** The house photo created from this result, if the agent added it. */
+  savedPhotoId: integer("saved_photo_id"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
 export type House = typeof houses.$inferSelect;
 export type Photo = typeof photos.$inferSelect;
+export type Cleanup = typeof cleanups.$inferSelect;

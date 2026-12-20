@@ -34,6 +34,12 @@ Without it the app still opens, but uploads are switched off.
   "Not sorted" and you mark them by hand.
 - **Gallery per room:** the left menu shows All, Not sorted, Exterior, Interior and
   each room that has photos. Each view has its own URL, e.g. `/houses/1?view=kitchen`.
+- **Clean up a photo:** open any photo and pick what to remove (TV, bar stools,
+  clutter, cars...) or type your own. Cloudinary's generative remove (`e_gen_remove`)
+  makes a cleaned copy in 10 to 60 seconds, using 50 transformations per run. Compare
+  it with the before/after slider, then add it to the house as its own photo (it keeps
+  the room and links back to the original), download it, or discard it. The original
+  photo is never changed.
 - **Remove photo:** deletes the photo from Cloudinary and the house, after a confirm step.
 
 ## How it's built
@@ -53,5 +59,7 @@ Without it the app still opens, but uploads are switched off.
 | `src/app/api/houses/[id]/sign` | Signs a browser upload |
 | `src/app/api/houses/[id]/photos` | Verifies and saves an upload, then tries to sort it |
 | `src/lib/actions.ts` | Server actions: add house, set type, set room, remove photo |
+| `src/app/houses/[id]/photos/[photoId]/page.tsx` | One photo: cleanup tool and its results |
+| `src/lib/cleanup.ts` | Runs a cleanup in the background and stores the result |
 | `src/lib/cloudinary.ts` | Everything that talks to Cloudinary |
 | `src/db/` | SQLite schema and connection |

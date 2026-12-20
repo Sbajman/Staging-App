@@ -1,0 +1,104 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { getHouse, getPhoto, listCleanups } from "@/lib/data";
+import { cloudinaryReady, imageUrl, originalUrl } from "@/lib/cloudinary";
+import { roomLabels, kindLabels } from "@/lib/labels";
+import { CleanupPanel } from "@/components/CleanupPanel";
+import { CleanupResult } from "@/components/CleanupResult";
+import { PhotoControls } from "@/components/PhotoControls";
+
+type Props = PageProps<"/houses/[id]/photos/[photoId]">;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { photoId } = await params;
+  const photo = await getPhoto(Number(photoId));
+  return { title: photo?.originalName ?? "Photo" };
+}
+
+export default function PhotoPage(props: Props) {
+  return (
+    <main className="page">
+      <Suspense fallback={<p className="empty-state">Loading photo…</p>}>
+        <PhotoWorkspace {...props} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function PhotoWorkspace({ params }: Props) {
+  const { id, photoId } = await params;
+  const photo = await getPhoto(Number(photoId));
+  if (!photo || photo.houseId !== Number(id)) notFound();
+  const house = await getHouse(photo.houseId);
+  if (!house) notFound();
+  const cleanups = await listCleanups(photo.id);
+  const source = photo.sourcePhotoId ? await getPhoto(photo.sourcePhotoId) : null;
+  const name = photo.originalName ?? `Photo ${photo.id}`;
+  const where = photo.room ? roomLabels[photo.room] : photo.kind ? kindLabels[photo.kind] : "Not sorted";
+
+  return (
+    <>
+      <p className="crumbs">
+        <Link href="/">Houses</Link> / <Link href={`/houses/${house.id}`}>{house.name}</Link>
+      </p>
+      <h1 className="page-title">{name}</h1>
+      <p className="lead">
+        {where} · {photo.width} × {photo.height}
+        {source && (
+          <>
+            {" · "}cleaned-up version of{" "}
+            <Link href={`/houses/${house.id}/photos/${source.id}`}>{source.originalName ?? `Photo ${source.id}`}</Link>
+          </>
+        )}
+      </p>
+
+      <div className="photo-workspace">
+        <div className="photo-main">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="photo-large"
+            src={imageUrl(photo.publicId, 1600)}
+            srcSet={`${imageUrl(photo.publicId, 1000)} 1000w, ${imageUrl(photo.publicId, 1600)} 1600w, ${imageUrl(photo.publicId, 2400)} 2400w`}
+            sizes="(max-width: 1000px) 100vw, 60vw"
+            alt={`${name}, ${where}`}
+            width={photo.width}
+            height={photo.height}
+          />
+          <div className="photo-main-controls">
+            <PhotoControls photoId={photo.id} name={name} kind={photo.kind} kindSource={photo.kindSource} room={photo.room} />
+            <a className="link-button" href={originalUrl(photo.publicId)}>Download original</a>
+          </div>
+        </div>
+
+        <aside className="photo-tools">
+          <CleanupPanel photoId={photo.id} exterior={photo.kind === "exterior"} enabled={cloudinaryReady()} />
+        </aside>
+      </div>
+
+      {cleanups.length > 0 && (
+        <section className="cleanups" aria-labelledby="cleanups-title">
+          <h2 id="cleanups-title">Cleaned-up versions</h2>
+          <div className="cleanup-list">
+            {cleanups.map((c) => (
+              <CleanupResult
+                key={c.id}
+                id={c.id}
+                status={c.status}
+                error={c.error}
+                items={c.items}
+                beforeUrl={imageUrl(photo.publicId, 1400)}
+                afterUrl={c.resultPublicId ? imageUrl(c.resultPublicId, 1400) : null}
+                downloadUrl={c.resultPublicId ? originalUrl(c.resultPublicId) : null}
+                width={c.width ?? photo.width}
+                height={c.height ?? photo.height}
+                savedHref={c.savedPhotoId ? `/houses/${house.id}/photos/${c.savedPhotoId}` : null}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

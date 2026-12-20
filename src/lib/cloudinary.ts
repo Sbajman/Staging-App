@@ -99,3 +99,64 @@ export async function detectKind(assetId: string): Promise<PhotoKind | null> {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Cleanup: Cloudinary generative remove (e_gen_remove).
+// Each run costs 50 transformations on the Cloudinary plan.
+// ---------------------------------------------------------------------------
+
+/** Keeps only characters that are safe inside a gen_remove prompt. */
+export function cleanItem(raw: string) {
+  return raw
+    .replace(/[^\p{L}\p{N} '\-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+}
+
+export function removeTransformation(items: string[], removeShadows: boolean) {
+  const prompts = items.map((i) => encodeURIComponent(cleanItem(i))).filter(Boolean);
+  const prompt = prompts.length === 1 ? `prompt_${prompts[0]}` : `prompt_(${prompts.join(";")})`;
+  return `e_gen_remove:${prompt};multiple_true${removeShadows ? ";remove-shadow_true" : ""}`;
+}
+
+/** Signed URL of the photo with the items removed. Signing stops others from running paid edits on our account. */
+export function removeUrl(publicId: string, items: string[], removeShadows: boolean) {
+  creds();
+  return cloudinary.url(publicId, {
+    sign_url: true,
+    transformation: [{ raw_transformation: removeTransformation(items, removeShadows) }],
+  });
+}
+
+/**
+ * Asks Cloudinary for the cleaned image and waits until it is ready.
+ * Cloudinary answers 423 while it is still generating.
+ */
+export async function waitForDerived(url: string, timeoutMs = 180_000) {
+  const started = Date.now();
+  let wait = 2_000;
+  while (Date.now() - started < timeoutMs) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(90_000) });
+    await res.body?.cancel();
+    if (res.ok) return;
+    if (res.status !== 423) {
+      const reason = res.headers.get("x-cld-error") ?? `Cloudinary answered ${res.status}`;
+      throw new Error(reason);
+    }
+    await new Promise((r) => setTimeout(r, wait));
+    wait = Math.min(wait * 1.5, 10_000);
+  }
+  throw new Error("Cloudinary took too long. Try again.");
+}
+
+/** Stores an image from a URL as its own asset, so thumbnails don't re-run the AI edit. */
+export async function saveFromUrl(url: string, folder: string) {
+  creds();
+  const r = await cloudinary.uploader.upload(url, { folder, resource_type: "image" });
+  return { publicId: r.public_id, assetId: r.asset_id, width: r.width, height: r.height, format: r.format, bytes: r.bytes };
+}
+
+export function cleanupFolder(houseId: number) {
+  return `roomlight/houses/${houseId}/cleanups`;
+}

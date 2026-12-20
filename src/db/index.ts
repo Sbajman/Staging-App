@@ -41,7 +41,27 @@ sqlite.exec(`
     created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS photos_house_idx ON photos(house_id);
+  CREATE TABLE IF NOT EXISTS cleanups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+    items TEXT NOT NULL,
+    remove_shadows INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    result_public_id TEXT,
+    width INTEGER,
+    height INTEGER,
+    saved_photo_id INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS cleanups_photo_idx ON cleanups(photo_id);
 `);
+
+// Columns added after the first release. Add them to databases created earlier.
+const photoColumns = sqlite.prepare("PRAGMA table_info(photos)").all() as { name: string }[];
+if (!photoColumns.some((c) => c.name === "source_photo_id")) {
+  sqlite.exec("ALTER TABLE photos ADD COLUMN source_photo_id INTEGER");
+}
 
 export const db = drizzle(sqlite, { schema });
 export { schema };

@@ -109,7 +109,7 @@ async function HouseWorkspace({ params, searchParams }: PageProps<"/houses/[id]"
                 const name = p.originalName ?? `Photo ${p.id}`;
                 return (
                   <li key={p.id} className="photo">
-                    <a className="frame" href={imageUrl(p.publicId, 2400)} target="_blank" rel="noreferrer">
+                    <Link className="frame" href={`/houses/${house.id}/photos/${p.id}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={imageUrl(p.publicId, 800)}
@@ -120,10 +120,10 @@ async function HouseWorkspace({ params, searchParams }: PageProps<"/houses/[id]"
                         height={p.height}
                         loading={i < 6 ? "eager" : "lazy"}
                       />
-                    </a>
+                    </Link>
                     <div className="caption">
                       <span title={name}>{name}</span>
-                      <span>{p.width} × {p.height}</span>
+                      <Link href={`/houses/${house.id}/photos/${p.id}`}>{p.sourcePhotoId ? "Cleaned up" : "Clean up"}</Link>
                     </div>
                     <PhotoControls
                       photoId={p.id}

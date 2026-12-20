@@ -135,3 +135,52 @@ a { color: inherit; }
   .upload-list .status { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Photo page and cleanup tool */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.crumbs { margin: 0 0 .5rem; color: var(--quiet); }
+.crumbs a { text-decoration: none; }
+.crumbs a:hover { text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+.photo .caption a { color: var(--ink); font-weight: 560; white-space: nowrap; }
+.photo-workspace { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, 1fr); gap: var(--space); align-items: start; margin-top: 1.5rem; }
+.photo-large { display: block; width: 100%; height: auto; border-radius: .5rem; background: var(--line); }
+.photo-main-controls { display: grid; gap: .6rem; margin-top: .9rem; max-width: 34rem; }
+.cleanup-panel { display: grid; gap: 1.1rem; padding: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); position: sticky; top: 1rem; }
+.cleanup-panel h2 { margin: 0; font-size: 1.15rem; font-weight: 590; }
+.cleanup-panel fieldset { border: 0; padding: 0; margin: 0; }
+.cleanup-panel legend { font-weight: 560; font-size: .95rem; margin-bottom: .5rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+.chip { position: relative; }
+.chip input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.chip span { display: inline-block; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-size: .93rem; cursor: pointer; }
+.chip input:checked + span { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.chip input:focus-visible + span { outline: 2px solid var(--mark); outline-offset: 2px; }
+.check { display: flex; gap: .55rem; align-items: center; }
+.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); }
+.cleanup-actions { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.hint { color: var(--quiet); font-size: .88rem; }
+.cleanups { margin-top: calc(var(--space) * 1.5); }
+.cleanups > h2 { font-size: 1.3rem; font-weight: 590; margin: 0 0 1rem; }
+.cleanup-list { display: grid; gap: 2rem; }
+.cleanup-result { display: grid; gap: .7rem; max-width: 60rem; justify-items: start; }
+.cleanup-result .compare, .cleanup-result .slider { justify-self: stretch; }
+.cleanup-result header { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; }
+.cleanup-result h3 { margin: 0; font-size: 1.05rem; font-weight: 560; }
+.cleanup-result header p { margin: 0; }
+.compare { position: relative; width: 100%; overflow: hidden; border-radius: .5rem; background: var(--line); }
+.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.compare .before { position: absolute; inset: 0; }
+.compare .divider { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--surface); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.compare .tag { position: absolute; top: .6rem; padding: .2rem .55rem; border-radius: .3rem; background: rgba(27,28,31,.72); color: #fff; font-size: .82rem; font-weight: 560; }
+.compare .tag.left { left: .6rem; }
+.compare .tag.right { right: .6rem; }
+.compare.working img { opacity: .55; }
+.compare.working::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(251,250,247,.55), transparent); animation: sweep 1.6s linear infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.slider input { width: 100%; accent-color: var(--ink); }
+.result-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
+@media (max-width: 1000px) {
+  .photo-workspace { grid-template-columns: minmax(0, 1fr); }
+  .cleanup-panel { position: static; }
+}
+@media (prefers-reduced-motion: reduce) { .compare.working::after { animation: none; } }
