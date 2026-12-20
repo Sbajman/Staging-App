@@ -22,6 +22,8 @@ Without it the app still opens, but uploads are switched off.
 
 ## What it does
 
+- **Landing page** at `/` sells the product with sample before/after photos from the test listing. The app itself starts at `/houses`.
+
 - **Houses:** add a house with a name and optional address.
 - **Upload:** drag in photos or pick them. Files go straight from the browser to
   Cloudinary (signed uploads into `roomlight/houses/<id>/originals`), so they never

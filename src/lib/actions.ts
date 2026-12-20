@@ -28,7 +28,7 @@ export async function createHouse(_prev: FormState, formData: FormData): Promise
     .returning({ id: houses.id })
     .get();
 
-  revalidatePath("/");
+  revalidatePath("/houses");
   redirect(`/houses/${row.id}`);
 }
 
@@ -73,7 +73,7 @@ export async function removePhoto(photoId: number): Promise<FormState> {
   }
   db.delete(photos).where(eq(photos.id, photoId)).run();
   revalidatePath(`/houses/${photo.houseId}`);
-  revalidatePath("/");
+  revalidatePath("/houses");
   return {};
 }
 

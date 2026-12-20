@@ -47,14 +47,14 @@ async function PhotoWorkspace({ params }: Props) {
   return (
     <>
       <p className="crumbs">
-        <Link href="/">Houses</Link> / <Link href={`/houses/${house.id}`}>{house.name}</Link>
+        <Link href="/houses">Houses</Link> / <Link href={`/houses/${house.id}`}>{house.name}</Link>
       </p>
       <h1 className="page-title">{name}</h1>
       <p className="lead">
         {where} · {photo.width} × {photo.height}
         {source && (
           <>
-            {" · "}cleaned-up version of{" "}
+            {" · "}edited from{" "}
             <Link href={`/houses/${house.id}/photos/${source.id}`}>{source.originalName ?? `Photo ${source.id}`}</Link>
           </>
         )}

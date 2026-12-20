@@ -75,7 +75,7 @@ async function VideoWorkspace({ params }: Props) {
   return (
     <>
       <p className="crumbs">
-        <Link href="/">Houses</Link> / <Link href={`/houses/${house.id}`}>{house.name}</Link>
+        <Link href="/houses">Houses</Link> / <Link href={`/houses/${house.id}`}>{house.name}</Link>
       </p>
       <h1 className="page-title">Listing videos</h1>
       <p className="lead">Short vertical videos made from this house&apos;s photos, ready to post.</p>

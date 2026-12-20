@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "./fonts/figtree.css";
+@import "./fonts/public-sans.css";
 
 /* Colour comes from the material: plaster walls, charcoal ink, one dusk-amber mark. */
 :root {
@@ -18,7 +18,7 @@
 
 html { background: var(--paper); color: var(--ink); }
 body {
-  font-family: "Figtree", system-ui, sans-serif;
+  font-family: "Public Sans", system-ui, sans-serif;
   font-size: 1rem;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -257,3 +257,39 @@ a { color: inherit; }
   .play-order li { grid-template-columns: 1.2rem 3rem minmax(0, 1fr) auto; gap: .5rem; }
   .play-order .name { white-space: normal; font-size: .86rem; }
 }
+
+/* ---- Polish pass: one type voice with the landing page ---------------- */
+:root { --radius: .3rem; }
+.site-header { position: sticky; top: 0; z-index: 20; align-items: center; padding-block: .85rem; background: rgb(245 242 236 / .92); backdrop-filter: blur(8px); }
+.wordmark { font-weight: 760; font-size: 1.3rem; letter-spacing: -.025em; }
+.site-header nav { display: flex; gap: 1.25rem; font-weight: 500; }
+.site-header nav a[aria-current="page"] { color: var(--ink); }
+.page-title { font-weight: 740; letter-spacing: -.022em; font-size: clamp(1.75rem, 1.1rem + 2vw, 3rem); line-height: 1.05; }
+.lead { font-size: 1.05rem; margin-top: .55rem; }
+.crumbs { font-size: .95rem; }
+.button { font-weight: 600; padding-inline: 1.25rem; }
+.gallery-head h2, .cleanups > h2, .video-list h2 { font-weight: 700; letter-spacing: -.015em; }
+.cleanup-panel h2, .video-maker h2 { font-weight: 700; letter-spacing: -.01em; font-size: 1.2rem; }
+.views h2 { font-weight: 600; font-size: .85rem; }
+.view-link { font-weight: 500; }
+.photo a.frame img { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.photo a.frame:hover img { transform: scale(1.025); }
+@media (prefers-reduced-motion: reduce) { .photo a.frame img { transition: none; } .photo a.frame:hover img { transform: none; } }
+
+/* Houses list: bigger covers, calmer rows */
+.house-list { border-top: 0; display: grid; gap: .25rem; margin-top: 2.25rem; }
+.house-row { grid-template-columns: 13rem minmax(0, 1fr) auto; gap: 1.75rem; padding: 1rem; margin-inline: -1rem; border-bottom: 0; border-radius: .45rem; }
+.house-row:hover { background: var(--surface); }
+.house-row:hover .house-name { text-decoration: none; }
+.house-thumb { width: 13rem; border-radius: .3rem; }
+.house-name { font-weight: 700; font-size: 1.35rem; letter-spacing: -.015em; }
+.house-meta { margin-top: .2rem; }
+.house-count { font-variant-numeric: tabular-nums; }
+.house-count::after { content: " →"; color: var(--ink); }
+@media (max-width: 700px) {
+  .house-row { grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1rem; }
+  .house-thumb { width: 6.5rem; }
+  .house-count { grid-column: 2; }
+}
+/* Keep sticky side panels clear of the sticky header. */
+.views, .cleanup-panel, .video-list { top: 5rem; }

@@ -1,24 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Roomlight", template: "%s · Roomlight" },
-  description: "Upload and sort listing photos, ready for virtual staging.",
+  title: { default: "Roomlight: virtual staging for listing photos", template: "%s · Roomlight" },
+  description:
+    "Furnish empty rooms, remove clutter, turn daytime exteriors into dusk and make vertical listing videos from your listing photos.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      <body>
-        <header className="site-header">
-          <Link href="/" className="wordmark">Roomlight</Link>
-          <nav aria-label="Main">
-            <Link href="/">Houses</Link>
-          </nav>
-        </header>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
