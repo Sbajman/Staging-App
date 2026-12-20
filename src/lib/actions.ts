@@ -5,11 +5,12 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { photoKinds, rooms, stagingStyles, twilightLooks, type PhotoKind, type Room, type StagingStyle, type TwilightLook } from "@/db/schema";
-import { cleanItem, cloudinaryReady, destroyAsset } from "@/lib/cloudinary";
+import { photoKinds, rooms, stagingStyles, twilightLooks, videoLayouts, type PhotoKind, type VideoLayout, type Room, type StagingStyle, type TwilightLook } from "@/db/schema";
+import { cleanItem, cloudinaryReady, destroyAsset, destroyVideo } from "@/lib/cloudinary";
 import { runCleanup } from "@/lib/cleanup";
 import { runStaging, STAGING_MODEL } from "@/lib/staging";
 import { runTwilight, TWILIGHT_MODEL } from "@/lib/twilight";
+import { cleanTitle, MAX_PHOTOS, MIN_PHOTOS, runVideo, SECONDS_CHOICES } from "@/lib/video";
 
 const { houses, photos } = schema;
 
@@ -327,3 +328,74 @@ export async function startTwilight(
   revalidatePath(`/houses/${photo.houseId}/photos/${photoId}`);
   return { startedId: job.id };
 }
+
+// ---------------------------------------------------------------------------
+// Listing videos
+// ---------------------------------------------------------------------------
+
+export type VideoFormState = { error?: string; startedId?: number };
+
+export async function startVideo(houseId: number, _prev: VideoFormState, formData: FormData): Promise<VideoFormState> {
+  const house = db.select().from(houses).where(eq(houses.id, houseId)).get();
+  if (!house) return { error: "This house no longer exists." };
+  if (!cloudinaryReady()) return { error: "Connect Cloudinary first: add CLOUDINARY_URL to .env.local." };
+
+  // Photo ids arrive in play order. Keep only this house's photos, no repeats.
+  const owned = new Set(
+    db.select({ id: photos.id }).from(photos).where(eq(photos.houseId, houseId)).all().map((p) => p.id),
+  );
+  const ids = [...new Set(formData.getAll("photo").map(Number))].filter((id) => owned.has(id));
+  if (ids.length < MIN_PHOTOS) return { error: `Pick at least ${MIN_PHOTOS} photos.` };
+  if (ids.length > MAX_PHOTOS) return { error: `Pick up to ${MAX_PHOTOS} photos. Short videos do better.` };
+
+  const seconds = Number(formData.get("seconds"));
+  if (!(SECONDS_CHOICES as readonly number[]).includes(seconds)) return { error: "Pick how long each photo shows." };
+  const layout = String(formData.get("layout") ?? "") as VideoLayout;
+  if (!videoLayouts.includes(layout)) return { error: "Pick how the photos fit the screen." };
+  const title = cleanTitle(String(formData.get("title") ?? ""));
+
+  const job = db
+    .insert(schema.videos)
+    .values({
+      houseId,
+      photoIds: ids,
+      secondsPerPhoto: seconds,
+      layout,
+      title: title || null,
+      status: "processing",
+      createdAt: new Date(),
+    })
+    .returning({ id: schema.videos.id })
+    .get();
+  after(() => runVideo(job.id));
+  revalidatePath(`/houses/${houseId}/video`);
+  return { startedId: job.id };
+}
+
+export async function retryVideo(id: number) {
+  const job = db.select().from(schema.videos).where(eq(schema.videos.id, id)).get();
+  if (!job || job.status !== "failed") return;
+  db.update(schema.videos)
+    .set({ status: "processing", error: null, createdAt: new Date() })
+    .where(eq(schema.videos.id, id))
+    .run();
+  after(() => runVideo(id));
+  revalidatePath(`/houses/${job.houseId}/video`);
+}
+
+export async function deleteVideo(id: number): Promise<FormState> {
+  const job = db.select().from(schema.videos).where(eq(schema.videos.id, id)).get();
+  if (!job) return {};
+  if (job.status === "processing") return { error: "Wait for this video to finish first." };
+  if (job.resultPublicId) {
+    try {
+      await destroyVideo(job.resultPublicId);
+    } catch {
+      return { error: "Couldn't delete the video on Cloudinary. Try again." };
+    }
+  }
+  db.delete(schema.videos).where(eq(schema.videos.id, id)).run();
+  revalidatePath(`/houses/${job.houseId}/video`);
+  return {};
+}
+

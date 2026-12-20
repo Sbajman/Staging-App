@@ -118,8 +118,35 @@ export const twilights = sqliteTable("twilights", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+export const videoLayouts = ["fill", "fit"] as const;
+export type VideoLayout = (typeof videoLayouts)[number];
+
+/** A short vertical (9:16) listing video made from a house's photos. */
+export const videos = sqliteTable("videos", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  houseId: integer("house_id")
+    .notNull()
+    .references(() => houses.id, { onDelete: "cascade" }),
+  /** Photo ids in the order they play. JSON array. */
+  photoIds: text("photo_ids", { mode: "json" }).$type<number[]>().notNull(),
+  secondsPerPhoto: integer("seconds_per_photo").notNull(),
+  /** fill: photo fills the screen and pans. fit: whole photo on a blurred backdrop. */
+  layout: text("layout", { enum: videoLayouts }).notNull(),
+  /** Text shown over the first photo, e.g. the address. */
+  title: text("title"),
+  status: text("status", { enum: ["processing", "done", "failed"] }).notNull(),
+  error: text("error"),
+  resultPublicId: text("result_public_id"),
+  width: integer("width"),
+  height: integer("height"),
+  duration: integer("duration"),
+  bytes: integer("bytes"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 export type House = typeof houses.$inferSelect;
 export type Photo = typeof photos.$inferSelect;
 export type Cleanup = typeof cleanups.$inferSelect;
 export type Staging = typeof stagings.$inferSelect;
 export type Twilight = typeof twilights.$inferSelect;
+export type Video = typeof videos.$inferSelect;

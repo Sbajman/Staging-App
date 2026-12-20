@@ -51,6 +51,14 @@ Without it the app still opens, but uploads are switched off.
   it with the before/after slider, then add it to the house as its own photo (it keeps
   the room and links back to the original), download it, or discard it. The original
   photo is never changed.
+- **Listing videos:** from a house, open **Listing videos**, pick 2 to 8 photos
+  (staged and dusk versions are picked first), set the order, 3 to 5 seconds per
+  photo, and whether photos fill the 9:16 screen (with a slow zoom or pan) or show
+  whole on a blurred background. Optional text, such as the address, shows on the
+  first photo. Cloudinary renders it with `e_zoompan` and `fl_splice` fades in one
+  URL, and the app saves it as a video asset in `roomlight/houses/<id>/videos`.
+  Output is 1080×1920 when every photo is at least 1200 px on its short side,
+  otherwise 720×1280. Uses ordinary transformations, no image credits.
 - **Remove photo:** deletes the photo from Cloudinary and the house, after a confirm step.
 
 ## How it's built

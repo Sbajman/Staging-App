@@ -160,3 +160,64 @@ export async function saveFromUrl(url: string, folder: string) {
 export function cleanupFolder(houseId: number) {
   return `roomlight/houses/${houseId}/cleanups`;
 }
+
+// ---------------------------------------------------------------------------
+// Listing videos. Built from photos with Cloudinary's zoom-and-pan effect
+// (e_zoompan) and joined with fades (fl_splice). These are ordinary
+// transformations: no image-generation credits.
+// ---------------------------------------------------------------------------
+
+/**
+ * URL that renders `raw` on an image and delivers it as an MP4. Not signed:
+ * it only uses standard transformations (no paid AI), and this exact URL
+ * shape was tested against the account.
+ */
+export function photoVideoUrl(basePublicId: string, raw: string) {
+  creds();
+  return cloudinary.url(basePublicId, {
+    resource_type: "image",
+    format: "mp4",
+    transformation: [{ raw_transformation: raw }],
+  });
+}
+
+/** Stores a rendered video as its own asset, so playback and downloads are instant. */
+export async function saveVideoFromUrl(url: string, folder: string) {
+  creds();
+  const r = await cloudinary.uploader.upload(url, { folder, resource_type: "video" });
+  return {
+    publicId: r.public_id,
+    width: r.width as number,
+    height: r.height as number,
+    duration: Math.round(Number(r.duration ?? 0)),
+    bytes: r.bytes as number,
+  };
+}
+
+export async function destroyVideo(publicId: string) {
+  creds();
+  await cloudinary.uploader.destroy(publicId, { resource_type: "video", invalidate: true });
+}
+
+export function videoFolder(houseId: number) {
+  return `roomlight/houses/${houseId}/videos`;
+}
+
+export function videoPlayUrl(publicId: string) {
+  return cloudinary.url(publicId, { resource_type: "video", format: "mp4", transformation: [{ quality: "auto" }] });
+}
+
+export function videoPosterUrl(publicId: string) {
+  return cloudinary.url(publicId, {
+    resource_type: "video",
+    format: "jpg",
+    // The account serves video for .jpg here unless the format is set explicitly.
+    transformation: [{ start_offset: "1", width: 540, crop: "limit" }, { fetch_format: "jpg" }],
+  });
+}
+
+/** The untouched MP4 as a download, named after the house. */
+export function videoDownloadUrl(publicId: string, fileName: string) {
+  const safe = fileName.replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "listing-video";
+  return cloudinary.url(publicId, { resource_type: "video", format: "mp4", flags: `attachment:${safe}` });
+}

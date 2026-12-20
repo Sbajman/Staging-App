@@ -82,6 +82,10 @@ async function HouseWorkspace({ params, searchParams }: PageProps<"/houses/[id]"
           {link("interior", "Interior")}
           {(roomViews.length > 0 || interiorNoRoom > 0) && <h2>Rooms</h2>}
           {roomViews.map((r) => link(r))}
+          <h2>Share</h2>
+          <Link href={`/houses/${house.id}/video`} className="view-link">
+            <span>Listing videos</span>
+          </Link>
         </nav>
 
         <div>

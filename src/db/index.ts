@@ -94,6 +94,23 @@ sqlite.exec(`
     created_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS twilights_photo_idx ON twilights(photo_id);
+  CREATE TABLE IF NOT EXISTS videos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    house_id INTEGER NOT NULL REFERENCES houses(id) ON DELETE CASCADE,
+    photo_ids TEXT NOT NULL,
+    seconds_per_photo INTEGER NOT NULL,
+    layout TEXT NOT NULL,
+    title TEXT,
+    status TEXT NOT NULL,
+    error TEXT,
+    result_public_id TEXT,
+    width INTEGER,
+    height INTEGER,
+    duration INTEGER,
+    bytes INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS videos_house_idx ON videos(house_id);
 `);
 
 // Columns added after the first release. Add them to databases created earlier.

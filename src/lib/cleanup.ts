@@ -28,7 +28,7 @@ export async function runCleanup(cleanupId: number) {
 }
 
 /** The Cloudinary SDK rejects with plain objects, not Errors. */
-function errorMessage(e: unknown) {
+export function errorMessage(e: unknown) {
   const msg =
     e instanceof Error
       ? e.message

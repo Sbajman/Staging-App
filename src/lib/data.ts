@@ -66,6 +66,21 @@ export async function listTwilights(photoId: number) {
   return db.select().from(schema.twilights).where(eq(schema.twilights.photoId, photoId)).orderBy(desc(schema.twilights.id)).all();
 }
 
+export async function listVideos(houseId: number) {
+  await connection();
+  db.update(schema.videos)
+    .set({ status: "failed", error: "Stopped before it finished. Try again." })
+    .where(
+      and(
+        eq(schema.videos.houseId, houseId),
+        eq(schema.videos.status, "processing"),
+        lt(schema.videos.createdAt, new Date(Date.now() - 8 * 60_000)),
+      ),
+    )
+    .run();
+  return db.select().from(schema.videos).where(eq(schema.videos.houseId, houseId)).orderBy(desc(schema.videos.id)).all();
+}
+
 /** Latest image credit balance Cloudinary reported, from staging or dusk runs. */
 export async function latestCredits() {
   await connection();
